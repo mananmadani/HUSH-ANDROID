@@ -153,6 +153,14 @@ fun SettingsScreen(vm: HushVm, onBack: () -> Unit) {
             CardDivider()
             SwitchRow("Haptic feedback", "Vibrate on taps", Prefs.haptics) { Prefs.enableHaptics(it) }
             CardDivider()
+            SwitchRow(
+                "Show lyrics",
+                "Looks up the song name and artist on LRCLIB, NetEase Music and lyrics.ovh",
+                Prefs.lyricsEnabled
+            ) { Prefs.enableLyrics(it) }
+            CardDivider()
+            SettingRow("Clear saved lyrics") { app.hush.lyrics.LyricsRepo.clearCache() }
+            CardDivider()
             SettingRow("Clear listening history") { vm.clearHistory() }
             CardDivider()
             SettingRow("Clear recent searches") { vm.clearRecentSearches() }

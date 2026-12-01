@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.hush.HushVm
+import app.hush.player.QueueSource
 
 /** "Up next" list plus the sleep timer, in one bottom sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,7 +101,18 @@ fun QueueSheet(vm: HushVm, onDismiss: () -> Unit) {
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (current) accent else Dusk.Text
                             )
-                            Text(item.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Dusk.Muted)
+                            val tag = when (item.source) {
+                                QueueSource.USER -> " · Added by you"
+                                QueueSource.SUGGESTED -> " · Suggested"
+                                QueueSource.LIST -> ""
+                            }
+                            Text(
+                                item.artist + if (current) "" else tag,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 12.sp,
+                                color = if (!current && item.source == QueueSource.USER) accent else Dusk.Muted
+                            )
                         }
                         if (!current) {
                             IconButton(onClick = { vm.player.removeAt(item.index) }) {

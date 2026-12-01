@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.23]
+
+### Added
+- **Lyrics.** Scroll down in the player to see lyrics that follow the song line by line. Tap **Expand** for a full-screen view, and tap any line to jump to it. If you scroll by hand, a **Sync** button brings you back. Lyrics are off until you turn on **Show lyrics** in Settings. Hush tries LRCLIB first, then NetEase Music, then lyrics.ovh (text only), and remembers what it found, so each song is looked up once. Not every song has lyrics. DJ mode does not show lyrics.
+- **Clear saved lyrics** in Settings.
+- The queue now marks songs as **Added by you** or **Suggested**.
+
+### Fixed
+- Songs you add to the queue now play in the order you added them, before the songs Hush suggests. Before, they were added behind the suggestions, so after a song or two the music moved on to other songs.
+- Tapping a new song no longer throws away the songs you queued. They play right after the song you picked.
+
 ## [1.0.22]
 
 ### Fixed

@@ -45,6 +45,7 @@ and no account. It does one job and leaves everything else out.
 - **Light and dark themes** with seven accent colours.
 - **Home-screen widgets:** a 4x2 "Now playing" widget with controls and a compact 2x2 one.
 - **Your playlists on Home:** jump straight into Liked songs or any playlist.
+- **Lyrics (optional):** turn on "Show lyrics" in Settings, then scroll down in the player for lyrics that follow the song. They come from LRCLIB, NetEase Music or lyrics.ovh and are saved on your phone.
 - **Queue and sleep timer:** see what is up next, jump to or remove songs, and stop after 15-60
   minutes or at the end of the song. Share any song as a link.
 - **Private by design:** no sign-in, no analytics, no ads, no servers of our own. See [PRIVACY.md](PRIVACY.md).

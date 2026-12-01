@@ -37,6 +37,7 @@ class HushApp : Application() {
         Taste.init(this)
         Affinity.init(this)
         DjHistory.init(this)
+        app.hush.lyrics.LyricsRepo.init(this)
         DjStats.init(this)
         UpdateWorker.schedule(this, Prefs.autoUpdate)
 

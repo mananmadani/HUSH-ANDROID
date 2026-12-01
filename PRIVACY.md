@@ -43,6 +43,8 @@ Hush is built to collect nothing.
 - **Permissions.** `INTERNET` to stream, `FOREGROUND_SERVICE` and `WAKE_LOCK` for background
   playback, and `POST_NOTIFICATIONS` for the playback notification.
 
+- **Lyrics (off by default).** If you turn on "Show lyrics" in Settings, Hush looks up the song title, artist and length for the song that is playing. It asks LRCLIB first, then NetEase Music, then lyrics.ovh, and stops at the first one that has lyrics. No account, ID or listening history is sent, but those services can see your IP address, as with any website. Found lyrics are saved on the phone so the song is not looked up again, and "Clear saved lyrics" in Settings deletes them. With the switch off, nothing is sent.
+
 If this ever changes, it will be stated here and in the changelog.
 
 ## DJ mode

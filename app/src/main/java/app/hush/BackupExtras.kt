@@ -16,7 +16,7 @@ object BackupExtras {
     private val LEARNED = listOf("hush_stats", "hush_taste", "hush_affinity", "hush_dj", "hush_dj_stats")
 
     /** Only these settings are copied, not the update-check bookkeeping. */
-    private val SETTINGS = setOf("accent", "suggestions", "light", "auto_update", "haptics", "recent_searches", "dj_shape")
+    private val SETTINGS = setOf("accent", "suggestions", "light", "auto_update", "haptics", "recent_searches", "dj_shape", "lyrics")
 
     fun dump(context: Context): JSONObject {
         val stores = JSONObject()

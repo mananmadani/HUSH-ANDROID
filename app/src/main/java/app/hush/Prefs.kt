@@ -35,6 +35,9 @@ object Prefs {
         private set
     var haptics by mutableStateOf(true)
         private set
+    /** Fetch and show lyrics in the player. Off until the user turns it on. */
+    var lyricsEnabled by mutableStateOf(false)
+        private set
     /** 0 = Steady, 1 = Build up, 2 = Waves. */
     var djShape by mutableStateOf(2)
         private set
@@ -58,6 +61,12 @@ object Prefs {
         autoUpdate = sp.getBoolean("auto_update", true)
         haptics = sp.getBoolean("haptics", true)
         djShape = sp.getInt("dj_shape", 2)
+        lyricsEnabled = sp.getBoolean("lyrics", false)
+    }
+
+    fun enableLyrics(enabled: Boolean) {
+        lyricsEnabled = enabled
+        sp.edit().putBoolean("lyrics", enabled).apply()
     }
 
     fun chooseDjShape(shape: Int) {

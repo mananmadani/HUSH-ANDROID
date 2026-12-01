@@ -7,6 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.nestedScroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedScroll.NestedScrollSource
+import androidx.compose.ui.input.nestedScroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -108,20 +115,25 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
     val fraction = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f
     val shownMs = scrub?.let { (it * state.durationMs).toLong() } ?: state.positionMs
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Dusk.Bg)
-            .background(Brush.verticalGradient(listOf(wash.copy(alpha = if (Prefs.light) 0.4f else 0.65f), Dusk.Bg)))
-            .pointerInput(Unit) {
-                var total = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = { if (total > 160f) onClose() },
-                    onVerticalDrag = { _, delta -> total += delta }
-                )
+    // With lyrics on, the player becomes a page you can scroll down; dragging down at the top still closes it.
+    val lyricsOn = Prefs.lyricsEnabled
+    val closeOnPull = remember {
+        object : NestedScrollConnection {
+            var pulled = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f) pulled += available.y else if (available.y < 0f) pulled = 0f
+                return Offset.Zero
             }
-    ) {
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                val close = pulled > 160f
+                pulled = 0f
+                if (close) onClose()
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -291,6 +303,49 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                 }) { Icon(Icons.Filled.Share, "Share", tint = Dusk.Muted) }
                 IconButton(onClick = { haptic(Tap.Tick); showQueue = true }) {
                     Icon(Icons.Filled.Bedtime, "Sleep timer", tint = if (sleep.active) accent else Dusk.Muted)
+                }
+            }
+            if (lyricsOn) {
+                Text(
+                    "Scroll down for lyrics",
+                    fontSize = 11.sp,
+                    color = Dusk.Muted,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Dusk.Bg)
+            .background(Brush.verticalGradient(listOf(wash.copy(alpha = if (Prefs.light) 0.4f else 0.65f), Dusk.Bg)))
+            .then(
+                if (lyricsOn) {
+                    Modifier.nestedScroll(closeOnPull)
+                } else {
+                    Modifier.pointerInput(Unit) {
+                        var total = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = { if (total > 160f) onClose() },
+                            onVerticalDrag = { _, delta -> total += delta }
+                        )
+                    }
+                }
+            )
+    ) {
+        if (!lyricsOn) {
+            body()
+        } else {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val screen = maxHeight
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Box(Modifier.fillMaxWidth().height(screen)) { body() }
+                    LyricsSection(vm, state.mediaId, state.title, state.artist, state.durationMs)
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(32.dp))
                 }
             }
         }

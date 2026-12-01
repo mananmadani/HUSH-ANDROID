@@ -3,6 +3,7 @@ package app.hush.player
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -55,8 +56,12 @@ data class QueueItem(
     val mediaId: String,
     val title: String,
     val artist: String,
-    val art: String?
+    val art: String?,
+    /** Where the song came from: you added it, Hush suggested it, or it is part of the list you played. */
+    val source: QueueSource = QueueSource.LIST
 )
+
+enum class QueueSource { LIST, USER, SUGGESTED }
 
 /** Sleep timer: stop after [minutes] (ending at [endsAtMs]) or at the end of the current song. */
 data class SleepState(
@@ -201,7 +206,8 @@ class PlayerController(
                 mediaId = item.mediaId,
                 title = item.mediaMetadata.title?.toString().orEmpty(),
                 artist = item.mediaMetadata.artist?.toString().orEmpty(),
-                art = item.mediaMetadata.artworkUri?.toString()
+                art = item.mediaMetadata.artworkUri?.toString(),
+                source = sourceOf(item)
             )
         }
     }
@@ -238,7 +244,7 @@ class PlayerController(
                     .filter { it.url !in existing }
                     .sortedByDescending { if (Affinity.artistScore(it.artist) > 0.5) 1 else 0 }
                     .take(20)
-                if (fresh.isNotEmpty()) ctl.addMediaItems(spreadArtists(fresh, lastArtist).map(::toItem))
+                if (fresh.isNotEmpty()) ctl.addMediaItems(spreadArtists(fresh, lastArtist).map { toItem(it, QueueSource.SUGGESTED) })
             }
         }
     }
@@ -296,7 +302,16 @@ class PlayerController(
         durationSec = 0
     )
 
-    private fun toItem(s: SongEntity): MediaItem =
+    private fun sourceOf(item: MediaItem): QueueSource {
+        val extras = item.mediaMetadata.extras ?: return QueueSource.LIST
+        return when (extras.getString(KEY_SOURCE)) {
+            "user" -> QueueSource.USER
+            "auto" -> QueueSource.SUGGESTED
+            else -> QueueSource.LIST
+        }
+    }
+
+    private fun toItem(s: SongEntity, source: QueueSource = QueueSource.LIST): MediaItem =
         MediaItem.Builder()
             .setMediaId(s.url)
             .setUri(s.url)
@@ -305,6 +320,13 @@ class PlayerController(
                     .setTitle(s.title)
                     .setArtist(s.artist)
                     .setArtworkUri(s.thumb?.let { Uri.parse(it) })
+                    .setExtras(Bundle().apply {
+                        when (source) {
+                            QueueSource.USER -> putString(KEY_SOURCE, "user")
+                            QueueSource.SUGGESTED -> putString(KEY_SOURCE, "auto")
+                            QueueSource.LIST -> Unit
+                        }
+                    })
                     .build()
             )
             .build()
@@ -326,7 +348,12 @@ class PlayerController(
                 songs.take(index.coerceIn(0, songs.lastIndex)).count { !Taste.isBlocked(it) }
                     .coerceIn(0, queue.lastIndex)
             }
-            c.setMediaItems(queue.map(::toItem), start, 0L)
+            // Songs you added to the queue are kept: they play right after the song you picked.
+            val keep = (c.currentMediaItemIndex + 1 until c.mediaItemCount)
+                .map { c.getMediaItemAt(it) }
+                .filter { sourceOf(it) == QueueSource.USER }
+            c.setMediaItems(queue.map { toItem(it) }, start, 0L)
+            if (keep.isNotEmpty()) c.addMediaItems(start + 1, keep)
             c.prepare()
             c.play()
         }
@@ -338,7 +365,7 @@ class PlayerController(
 
     private fun playNextNormal(song: SongEntity) = withController { c ->
         if (c.mediaItemCount == 0) play(listOf(song))
-        else c.addMediaItem(c.currentMediaItemIndex + 1, toItem(song))
+        else c.addMediaItem(c.currentMediaItemIndex + 1, toItem(song, QueueSource.USER))
     }
 
     fun addToQueue(song: SongEntity) {
@@ -346,7 +373,16 @@ class PlayerController(
     }
 
     private fun addToQueueNormal(song: SongEntity) = withController { c ->
-        if (c.mediaItemCount == 0) play(listOf(song)) else c.addMediaItem(toItem(song))
+        if (c.mediaItemCount == 0) {
+            play(listOf(song))
+        } else {
+            // After the songs you already queued, but before the list and Hush's suggestions.
+            var at = c.currentMediaItemIndex + 1
+            for (i in at until c.mediaItemCount) {
+                if (sourceOf(c.getMediaItemAt(i)) == QueueSource.USER) at = i + 1
+            }
+            c.addMediaItem(at, toItem(song, QueueSource.USER))
+        }
     }
 
     /** Try the current song again after a failure. */
@@ -384,6 +420,9 @@ class PlayerController(
         }
     }
 
+    /** The exact position right now, for lyrics that follow the song closely. */
+    fun positionNow(): Long = controller?.currentPosition?.coerceAtLeast(0) ?: 0L
+
     fun seekTo(ms: Long) = withController { it.seekTo(ms) }
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     fun cycleRepeat() = withController {
@@ -415,6 +454,8 @@ class PlayerController(
     }
 
     private companion object {
+        const val KEY_SOURCE = "hush_queue_source"
+
         /** A song left within this long counts as a skip. */
         const val SKIP_WITHIN_MS = 30_000L
 
