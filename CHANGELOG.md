@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.24]
+
+### Changed
+- **Lyrics look and feel.** The full-screen lyrics now cover the whole screen with no gaps at the top or bottom, and the lyrics no longer run under the navigation buttons.
+- Lines now animate as the song moves on: the current line grows and brightens, the one before it shrinks and fades, and the list glides to keep the current line in view. The card under the player is a fixed size, so the page no longer jumps around.
+- Removed the "Lyrics from ..." credit text from the lyrics screens. The sources are still named in Settings and in the privacy policy.
+- Pressing Back closes the full-screen lyrics first.
+
 ## [1.0.23]
 
 ### Added

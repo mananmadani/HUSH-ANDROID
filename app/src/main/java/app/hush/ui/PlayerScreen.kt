@@ -1,7 +1,12 @@
 package app.hush.ui
 
 import android.graphics.drawable.BitmapDrawable
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -117,6 +122,11 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
 
     // With lyrics on, the player becomes a page you can scroll down; dragging down at the top still closes it.
     val lyricsOn = Prefs.lyricsEnabled
+    val lyrics = rememberLyrics(lyricsOn, state.mediaId, state.title, state.artist, state.durationMs)
+    val lyricsPos = rememberLyricsPosition(vm, lyricsOn && ((lyrics.ui as? app.hush.lyrics.LyricsUi.Found)?.lyrics?.synced == true))
+    var lyricsOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.mediaId) { lyricsOpen = false }
+    BackHandler(enabled = lyricsOpen) { lyricsOpen = false }
     val closeOnPull = remember {
         object : NestedScrollConnection {
             var pulled = 0f
@@ -317,6 +327,7 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Box(
         Modifier
             .fillMaxSize()
@@ -344,11 +355,20 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                 val screen = maxHeight
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     Box(Modifier.fillMaxWidth().height(screen)) { body() }
-                    LyricsSection(vm, state.mediaId, state.title, state.artist, state.durationMs)
+                    LyricsCard(lyrics, lyricsPos, vm) { lyricsOpen = true }
                     androidx.compose.foundation.layout.Spacer(Modifier.height(32.dp))
                 }
             }
         }
+    }
+    val foundLyrics = (lyrics.ui as? app.hush.lyrics.LyricsUi.Found)?.lyrics
+    AnimatedVisibility(
+        visible = lyricsOpen && foundLyrics != null,
+        enter = fadeIn(tween(250)) + slideInVertically(tween(300)) { it / 8 },
+        exit = fadeOut(tween(200))
+    ) {
+        if (foundLyrics != null) FullLyrics(foundLyrics, lyricsPos, vm, state.title) { lyricsOpen = false }
+    }
     }
 
     if (picking) {
