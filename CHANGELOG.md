@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.25]
+
+### Fixed
+- **Search no longer fills the queue with search results.** Tapping a song in the search results now plays that song, then songs similar to it, instead of the rest of the search results.
+- **The screen stays on while full-screen lyrics are open**, so it no longer goes to sleep while you read along.
+
 ## [1.0.24]
 
 ### Changed

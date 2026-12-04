@@ -167,7 +167,7 @@ fun SearchScreen(vm: HushVm) {
                 } -> CenterMessage("Nothing found.")
 
                 vm.searched -> when (vm.searchKind) {
-                    SearchKind.Songs -> SongList(vm.results, vm, Modifier.fillMaxSize())
+                    SearchKind.Songs -> SongList(vm.results, vm, Modifier.fillMaxSize(), playOnlyTapped = true)
                     SearchKind.Artists -> ArtistResults(vm.artistResults)
                     else -> CollectionResults(vm.collectionResults)
                 }

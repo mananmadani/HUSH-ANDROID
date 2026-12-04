@@ -341,7 +341,9 @@ fun SongList(
     vm: HushVm,
     modifier: Modifier = Modifier,
     extraAction: Pair<String, (SongEntity) -> Unit>? = null,
-    header: (LazyListScope.() -> Unit)? = null
+    header: (LazyListScope.() -> Unit)? = null,
+    /** Play only the tapped song, then similar songs (used for search results). */
+    playOnlyTapped: Boolean = false
 ) {
     val context = LocalContext.current
     val openArtist = LocalOpenArtist.current
@@ -363,7 +365,7 @@ fun SongList(
             }
             SongRow(
                 song,
-                onClick = { vm.player.play(songs, index) },
+                onClick = { if (playOnlyTapped) vm.player.play(listOf(song), 0) else vm.player.play(songs, index) },
                 actions = actions,
                 onAddToPlaylist = { pickFor = song }
             )
