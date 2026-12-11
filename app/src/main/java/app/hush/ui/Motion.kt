@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.hush.Prefs
 import kotlinx.coroutines.delay
 
 /** Settings → Animations: 0 = off, 1 = reduced, 2 = full. */

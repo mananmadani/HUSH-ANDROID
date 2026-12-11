@@ -101,6 +101,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
     val context = LocalContext.current
     val state by vm.player.state.collectAsState()
