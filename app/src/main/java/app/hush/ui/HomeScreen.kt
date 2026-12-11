@@ -424,6 +424,7 @@ private fun RankedRow(rank: Int, song: SongEntity, vm: HushVm, liked: Boolean, o
 
 @Composable
 private fun ShelfRow(title: String, songs: List<SongEntity>, vm: HushVm, likedUrls: Set<String>, onPick: (SongEntity) -> Unit) {
+    Column {
     SectionTitle(title, Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp))
     LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -450,6 +451,7 @@ private fun ShelfRow(title: String, songs: List<SongEntity>, vm: HushVm, likedUr
                 Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Dusk.Muted)
             }
         }
+    }
     }
 }
 

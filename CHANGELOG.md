@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.27]
+
+### Fixed
+- **Home rows no longer overlap.** In v1.0.26 the covers of a row such as Recently played were drawn on top of its title and on the row above. Every row now has its title above its covers again.
+
 ## [1.0.26]
 
 ### Changed
