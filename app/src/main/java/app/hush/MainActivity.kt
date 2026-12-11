@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,6 +137,8 @@ private fun HushRoot(vm: HushVm = viewModel()) {
     val onTab = route in TAB_ROUTES
     val player by vm.player.state.collectAsState()
     val accent = MaterialTheme.colorScheme.primary
+    // Keeps the mini player's spring-up to the first time it appears, not every time the player closes.
+    val miniIn = remember { androidx.compose.animation.core.MutableTransitionState(!app.hush.ui.Motion.on).apply { targetState = true } }
 
     Box(
         Modifier
@@ -253,20 +256,13 @@ private fun HushRoot(vm: HushVm = viewModel()) {
             composable("settings") { Page { SettingsScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(
                 "player",
-                enterTransition = { slideInVertically(tween(280)) { it } },
+                enterTransition = { slideInVertically(androidx.compose.animation.core.spring(0.82f, 380f)) { it } + fadeIn(tween(160)) },
                 exitTransition = { fadeOut(tween(180)) },
                 popEnterTransition = { fadeIn(tween(180)) },
-                popExitTransition = { slideOutVertically(tween(280)) { it } }
+                popExitTransition = { slideOutVertically(tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } }
             ) { PlayerScreen(vm, onClose = { nav.popBackStack() }) }
         }
         }
-
-        app.hush.ui.FeedbackHost(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = if (inPlayer) 28.dp else 168.dp)
-        )
 
         if (!inPlayer) {
             Column(
@@ -284,11 +280,19 @@ private fun HushRoot(vm: HushVm = viewModel()) {
                     )
                     Box(Modifier.padding(top = 8.dp))
                 } else if (player.mediaId != null) {
-                    MiniPlayer(
-                        state = player,
-                        onToggle = vm.player::toggle,
-                        onOpen = { nav.navigate("player") { launchSingleTop = true } }
-                    )
+                    // The mini player springs up the first time a song starts.
+                    androidx.compose.animation.AnimatedVisibility(
+                        visibleState = miniIn,
+                        enter = if (app.hush.ui.Motion.on)
+                            slideInVertically(androidx.compose.animation.core.spring(0.7f, 300f)) { it } + fadeIn(tween(200))
+                        else androidx.compose.animation.EnterTransition.None
+                    ) {
+                        MiniPlayer(
+                            state = player,
+                            onToggle = vm.player::toggle,
+                            onOpen = { nav.navigate("player") { launchSingleTop = true } }
+                        )
+                    }
                     Box(Modifier.padding(top = 8.dp))
                 }
                 if (onTab) {

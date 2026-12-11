@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -154,12 +155,11 @@ fun HomeScreen(
                         song,
                         onClick = { vm.player.playRelated(song) },
                         actions = buildList {
-                            add("Play next" to { vm.player.playNext(song); Feedback.show("Playing next") })
-                            add("Add to queue" to { vm.player.addToQueue(song); Feedback.show("Added to queue") })
+                            add("Play next" to { vm.player.playNext(song) })
+                            add("Add to queue" to { vm.player.addToQueue(song) })
                             val isLiked = song.url in likedUrls
                             add((if (isLiked) "Unlike" else "Like") to {
                                 vm.setLiked(song, !isLiked)
-                                Feedback.show(if (isLiked) "Removed from liked songs" else "Added to liked songs")
                             })
                             if (song.artist.isNotBlank()) add("Go to artist" to { openArtist(song.artist) })
                             add("Don't play this" to { hideSong(context, song) })
@@ -240,7 +240,7 @@ fun HomeScreen(
                 }
             }
             if (recent.isNotEmpty()) {
-                item { Appear { ShelfRow("Recently played", recent, vm, likedUrls) { pickFor = it } } }
+                item { ShelfRow("Recently played", recent, vm, likedUrls) { pickFor = it } }
             }
             if (vm.suggestedArtists.isNotEmpty()) {
                 item {
@@ -317,7 +317,7 @@ fun HomeScreen(
                 }
             }
             others.forEach { shelf ->
-                item { Appear { ShelfRow(shelf.title, shelf.songs, vm, likedUrls) { pickFor = it } } }
+                item { ShelfRow(shelf.title, shelf.songs, vm, likedUrls) { pickFor = it } }
             }
         }
         // The spinner already carries the credit line, so the footer is only for loaded pages.
@@ -346,8 +346,11 @@ fun HomeScreen(
 @Composable
 private fun HeroCard(song: SongEntity, vm: HushVm, liked: Boolean, onPick: (SongEntity) -> Unit, onPlay: () -> Unit) {
     val accent = Prefs.accentDark
+    val flash = rememberFlash()
+    val pulse = flash.pulse()
     Box(
         Modifier
+            .graphicsLayer { scaleX = pulse; scaleY = pulse }
             .padding(horizontal = 20.dp)
             .fillMaxWidth()
             .height(210.dp)
@@ -393,7 +396,8 @@ private fun HeroCard(song: SongEntity, vm: HushVm, liked: Boolean, onPick: (Song
         ) {
             Icon(Icons.Filled.PlayArrow, "Play", tint = Color(0xFF1B1240), modifier = Modifier.size(28.dp))
         }
-        SongDot(song, vm, liked, onPick, Modifier.align(Alignment.TopEnd).padding(8.dp))
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { FlashBadge(flash, 56.dp) }
+        SongDot(song, vm, liked, onPick, Modifier.align(Alignment.TopEnd).padding(8.dp), flash = flash)
     }
 }
 
@@ -413,12 +417,17 @@ private fun RankedRow(rank: Int, song: SongEntity, vm: HushVm, liked: Boolean, o
             color = if (rank == 1) MaterialTheme.colorScheme.primary else Dusk.Muted,
             modifier = Modifier.width(34.dp)
         )
-        Art(song.thumb, 48.dp, radius = 12.dp, seed = song.title)
+        val flash = rememberFlash()
+        val pulse = flash.pulse()
+        Box(Modifier.graphicsLayer { scaleX = pulse; scaleY = pulse }, contentAlignment = Alignment.Center) {
+            Art(song.thumb, 48.dp, radius = 12.dp, seed = song.title)
+            FlashBadge(flash, 28.dp)
+        }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = Dusk.Muted)
         }
-        SongDot(song, vm, liked, onPick, onCover = false, circle = 24.dp)
+        SongDot(song, vm, liked, onPick, onCover = false, circle = 24.dp, flash = flash)
     }
 }
 
@@ -431,24 +440,33 @@ private fun ShelfRow(title: String, songs: List<SongEntity>, vm: HushVm, likedUr
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         itemsIndexed(songs, key = { _, s -> s.url }) { i, song ->
-            Column(
-                Modifier
-                    .width(148.dp)
-                    .pressScale { vm.player.playRelated(song) }
-            ) {
-                Box {
-                    Art(song.thumb, 148.dp, radius = 20.dp, seed = song.title)
-                    SongDot(song, vm, song.url in likedUrls, onPick, Modifier.align(Alignment.BottomEnd).padding(2.dp))
+            Appear(delayMs = minOf(i, 6) * 70, slide = 30.dp, scaleFrom = 0.86f) {
+                val flash = rememberFlash()
+                val pulse = flash.pulse()
+                Column(
+                    Modifier
+                        .width(148.dp)
+                        .pressScale { vm.player.playRelated(song) }
+                ) {
+                    Box(Modifier.graphicsLayer { scaleX = pulse; scaleY = pulse }) {
+                        Art(song.thumb, 148.dp, radius = 20.dp, seed = song.title)
+                        Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { FlashBadge(flash) }
+                        SongDot(
+                            song, vm, song.url in likedUrls, onPick,
+                            Modifier.align(Alignment.BottomEnd).padding(2.dp),
+                            flash = flash
+                        )
+                    }
+                    Text(
+                        song.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Dusk.Muted)
                 }
-                Text(
-                    song.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Dusk.Muted)
             }
         }
     }

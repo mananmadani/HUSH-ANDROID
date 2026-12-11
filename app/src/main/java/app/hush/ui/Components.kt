@@ -359,8 +359,8 @@ fun SongList(
         header?.invoke(this)
         itemsIndexed(songs, key = { _, s -> s.url }) { index, song ->
             val actions = buildList {
-                add("Play next" to { vm.player.playNext(song); Feedback.show("Playing next") })
-                add("Add to queue" to { vm.player.addToQueue(song); Feedback.show("Added to queue") })
+                add("Play next" to { vm.player.playNext(song) })
+                add("Add to queue" to { vm.player.addToQueue(song) })
                 add("Add to playlist" to { pickFor = song })
                 if (song.artist.isNotBlank()) add("Go to artist" to { openArtist(song.artist) })
                 add("Share" to { shareSong(context, song.title, song.artist, song.url) })
@@ -544,11 +544,7 @@ fun MiniPlayer(
                     .clickable(onClickLabel = if (state.playing) "Pause" else "Play") { haptic(Tap.Heavy); onToggle() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    if (state.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (state.playing) "Pause" else "Play",
-                    tint = Dusk.Text
-                )
+                PlayPauseIcon(state.playing, Dusk.Text, 24.dp)
             }
         }
         val progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f

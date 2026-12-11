@@ -154,6 +154,11 @@ fun SettingsScreen(vm: HushVm, onBack: () -> Unit) {
             CardDivider()
             SwitchRow("Haptic feedback", "Vibrate on taps", Prefs.haptics) { Prefs.enableHaptics(it) }
             CardDivider()
+            SettingRow(
+                "Animations",
+                trailing = when (Prefs.animations) { 0 -> "Off"; 1 -> "Reduced"; else -> "Full" }
+            ) { Prefs.chooseAnimations((Prefs.animations + 2) % 3) }
+            CardDivider()
             SwitchRow(
                 "Show lyrics",
                 "Looks up the song name and artist on LRCLIB, NetEase Music and lyrics.ovh",

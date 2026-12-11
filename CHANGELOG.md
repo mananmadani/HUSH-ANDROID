@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.28]
+
+### Changed
+- **The slide-up messages are gone.** Add to queue, Play next and Like are now shown on the song itself: the cover pulses and a check or heart pops on it.
+- **Player motion.** The player springs up, the cover grows out of the mini player, and dragging the player down now follows your finger and springs back if you let go early.
+- **The cover breathes with the music.** It shrinks with a soft shadow when you pause and grows back when you play.
+- **Song changes glide.** The cover cross-fades and the title and artist slide in. The play and pause icons turn into each other, the seek thumb grows while you drag it, and the heart pops with a bigger bounce.
+- **Home.** Covers arrive one after another, the mini player springs up the first time a song starts, and every cover and button dips and springs back when tapped.
+
+### Added
+- **Settings → Animations** (Full, Reduced or Off).
+
 ## [1.0.27]
 
 ### Fixed

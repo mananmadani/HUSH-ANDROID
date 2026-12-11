@@ -8,7 +8,26 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.DpSize
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -96,6 +115,13 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
     val haptic = rememberHaptics()
 
     var scrub by remember { mutableStateOf<Float?>(null) }
+    val scope = rememberCoroutineScope()
+    // How far the player has been dragged down; it follows your finger and springs back if you let go early.
+    val dragY = remember { Animatable(0f) }
+    val settle = spring<Float>(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)
+    val seekSource = remember { MutableInteractionSource() }
+    val seeking by seekSource.collectIsDraggedAsState()
+    val thumb by animateDpAsState(if (seeking) 24.dp else 14.dp, spring(0.55f, Spring.StiffnessMedium), label = "thumb")
     var picking by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
 
@@ -131,13 +157,19 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
         object : NestedScrollConnection {
             var pulled = 0f
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y > 0f) pulled += available.y else if (available.y < 0f) pulled = 0f
+                if (available.y > 0f) {
+                    pulled += available.y
+                    scope.launch { dragY.snapTo(pulled * 0.9f) }
+                } else if (available.y < 0f && pulled != 0f) {
+                    pulled = 0f
+                    scope.launch { dragY.snapTo(0f) }
+                }
                 return Offset.Zero
             }
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 val close = pulled > 160f
                 pulled = 0f
-                if (close) onClose()
+                if (close) onClose() else dragY.animateTo(0f, settle)
                 return Velocity.Zero
             }
         }
@@ -179,25 +211,64 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 val side = if (maxWidth < maxHeight) maxWidth else maxHeight
-                Art(state.art, side, radius = 32.dp, seed = state.title)
+                // The cover grows out of the mini player, shrinks when paused and cross-fades between songs.
+                val enter = remember { Animatable(if (Motion.on) 0f else 1f) }
+                LaunchedEffect(Unit) {
+                    if (Motion.on) enter.animateTo(1f, spring(0.8f, Spring.StiffnessLow))
+                }
+                val breathe by animateFloatAsState(
+                    if (state.playing || !Motion.on) 1f else 0.84f,
+                    if (Motion.full) spring(0.5f, Spring.StiffnessMedium) else tween(250),
+                    label = "breathe"
+                )
+                val lift = ((breathe - 0.84f) / 0.16f).coerceIn(0f, 1f)
+                AnimatedContent(
+                    targetState = state.art to state.title,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val e = enter.value
+                            val sc = 0.16f + 0.84f * e
+                            scaleX = sc
+                            scaleY = sc
+                            alpha = (e * 3f).coerceIn(0f, 1f)
+                            transformOrigin = TransformOrigin(0.1f, 1.9f)
+                        }
+                        .graphicsLayer { scaleX = breathe; scaleY = breathe }
+                        .shadow((4 + 28 * lift).dp, RoundedCornerShape(32.dp), clip = false),
+                    transitionSpec = {
+                        (fadeIn(tween(420)) + scaleIn(tween(420), initialScale = 0.9f)) togetherWith fadeOut(tween(260))
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "cover"
+                ) { (art, title) -> Art(art, side, radius = 32.dp, seed = title) }
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                AnimatedContent(
+                    targetState = Triple(state.mediaId, state.title, state.artist),
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        (fadeIn(tween(320)) + slideInHorizontally(tween(340)) { it / 6 }) togetherWith
+                            (fadeOut(tween(200)) + slideOutHorizontally(tween(220)) { -it / 6 })
+                    },
+                    label = "title"
+                ) { (_, title, artist) ->
+                Column(Modifier.fillMaxWidth()) {
                     Text(
-                        state.title,
+                        title,
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        state.artist,
-                        modifier = Modifier.clickable(enabled = state.artist.isNotBlank()) { openArtist(state.artist) },
+                        artist,
+                        modifier = Modifier.clickable(enabled = artist.isNotBlank()) { openArtist(artist) },
                         fontSize = 15.sp,
                         color = Dusk.Muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
                 }
                 IconButton(onClick = { haptic(Tap.Tick); picking = true }) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist")
@@ -218,6 +289,14 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                     scrub = null
                 },
                 enabled = state.durationMs > 0,
+                interactionSource = seekSource,
+                thumb = {
+                    SliderDefaults.Thumb(
+                        interactionSource = seekSource,
+                        thumbSize = DpSize(thumb, thumb),
+                        colors = SliderDefaults.colors(thumbColor = Dusk.Text)
+                    )
+                },
                 colors = SliderDefaults.colors(
                     thumbColor = Dusk.Text,
                     activeTrackColor = Dusk.Text,
@@ -276,12 +355,7 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                             color = Dusk.OnAccent
                         )
                     } else {
-                        Icon(
-                            if (state.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (state.playing) "Pause" else "Play",
-                            tint = Dusk.OnAccent,
-                            modifier = Modifier.size(40.dp)
-                        )
+                        PlayPauseIcon(state.playing, Dusk.OnAccent, 40.dp)
                     }
                 }
                 IconButton(onClick = { haptic(Tap.Heavy); vm.player.next() }, modifier = Modifier.size(56.dp)) {
@@ -327,6 +401,12 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                translationY = dragY.value
+                val p = (dragY.value / 2000f).coerceIn(0f, 0.07f)
+                scaleX = 1f - p
+                scaleY = 1f - p
+            }
             .background(Dusk.Bg)
             .background(Brush.verticalGradient(listOf(wash.copy(alpha = if (Prefs.light) 0.4f else 0.65f), Dusk.Bg)))
             .then(
@@ -334,11 +414,15 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                     Modifier.nestedScroll(closeOnPull)
                 } else {
                     Modifier.pointerInput(Unit) {
-                        var total = 0f
                         detectVerticalDragGestures(
-                            onDragStart = { total = 0f },
-                            onDragEnd = { if (total > 160f) onClose() },
-                            onVerticalDrag = { _, delta -> total += delta }
+                            onDragEnd = {
+                                if (dragY.value > 200f) onClose() else scope.launch { dragY.animateTo(0f, settle) }
+                            },
+                            onDragCancel = { scope.launch { dragY.animateTo(0f, settle) } },
+                            onVerticalDrag = { change, delta ->
+                                change.consume()
+                                scope.launch { dragY.snapTo((dragY.value + delta).coerceAtLeast(0f)) }
+                            }
                         )
                     }
                 }

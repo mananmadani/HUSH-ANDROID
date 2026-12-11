@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
@@ -47,7 +48,8 @@ fun SongDot(
     onAddToPlaylist: (SongEntity) -> Unit,
     modifier: Modifier = Modifier,
     onCover: Boolean = true,
-    circle: Dp = 26.dp
+    circle: Dp = 26.dp,
+    flash: Flash? = null
 ) {
     val context = LocalContext.current
     val openArtist = LocalOpenArtist.current
@@ -76,8 +78,8 @@ fun SongDot(
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            SongMenuItem("Play next", Icons.Filled.SkipNext, haptic = haptic, close = { open = false }) { vm.player.playNext(song); Feedback.show("Playing next") }
-            SongMenuItem("Add to queue", Icons.Filled.Add, haptic = haptic, close = { open = false }) { vm.player.addToQueue(song); Feedback.show("Added to queue") }
+            SongMenuItem("Play next", Icons.Filled.SkipNext, haptic = haptic, close = { open = false }) { vm.player.playNext(song); flash?.show(Icons.Filled.Check) }
+            SongMenuItem("Add to queue", Icons.Filled.Add, haptic = haptic, close = { open = false }) { vm.player.addToQueue(song); flash?.show(Icons.Filled.Check) }
             SongMenuItem(
                 if (liked) "Unlike" else "Like",
                 if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -85,7 +87,7 @@ fun SongDot(
                 close = { open = false }
             ) {
                 vm.setLiked(song, !liked)
-                Feedback.show(if (liked) "Removed from liked songs" else "Added to liked songs")
+                if (!liked) flash?.show(Icons.Filled.Favorite)
             }
             SongMenuItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd, haptic = haptic, close = { open = false }) { onAddToPlaylist(song) }
             if (song.artist.isNotBlank()) SongMenuItem("Go to artist", Icons.Filled.Person, haptic = haptic, close = { open = false }) { openArtist(song.artist) }

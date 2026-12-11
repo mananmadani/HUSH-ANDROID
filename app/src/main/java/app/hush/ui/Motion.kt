@@ -5,25 +5,28 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,23 +34,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** A tap that gently presses the thing in, then lets it spring back. */
+/** Settings → Animations: 0 = off, 1 = reduced, 2 = full. */
+object Motion {
+    val on: Boolean get() = Prefs.animations > 0
+    val full: Boolean get() = Prefs.animations >= 2
+}
+
+/** A tap that presses the thing in, then lets it spring back. */
 fun Modifier.pressScale(onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.95f else 1f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        if (pressed && Motion.on) 0.94f else 1f,
+        if (Motion.full) spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium) else tween(120),
         label = "press"
     )
     this
@@ -55,20 +65,39 @@ fun Modifier.pressScale(onClick: () -> Unit): Modifier = composed {
         .clickable(interactionSource = source, indication = null, onClick = onClick)
 }
 
-/** Fades and slides its content up the first time it appears, then stays put. */
+/**
+ * Fades, slides up and grows into place the first time it appears (use [delayMs] to make a row of
+ * these arrive one after another), then stays put.
+ */
 @Composable
-fun Appear(delayMs: Int = 0, content: @Composable () -> Unit) {
+fun Appear(
+    delayMs: Int = 0,
+    slide: Dp = 24.dp,
+    scaleFrom: Float = 1f,
+    content: @Composable () -> Unit
+) {
+    if (!Motion.on) {
+        content()
+        return
+    }
     var shown by rememberSaveable { mutableStateOf(false) }
     val t by animateFloatAsState(
         if (shown) 1f else 0f,
-        tween(420, delayMillis = delayMs, easing = FastOutSlowInEasing),
+        if (Motion.full) spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow)
+        else tween(260, easing = FastOutSlowInEasing),
         label = "appear"
     )
-    LaunchedEffect(Unit) { shown = true }
+    LaunchedEffect(Unit) {
+        if (delayMs > 0) delay(delayMs.toLong())
+        shown = true
+    }
     Box(
         Modifier.graphicsLayer {
-            alpha = t
-            translationY = (1f - t) * 24.dp.toPx()
+            alpha = (t * 2.2f).coerceIn(0f, 1f)
+            translationY = (1f - t) * slide.toPx()
+            val s = scaleFrom + (1f - scaleFrom) * t
+            scaleX = s
+            scaleY = s
         }
     ) { content() }
 }
@@ -79,9 +108,9 @@ fun LikeHeart(liked: Boolean, tint: Color, modifier: Modifier = Modifier) {
     val scale = remember { Animatable(1f) }
     var previous by remember { mutableStateOf(liked) }
     LaunchedEffect(liked) {
-        if (liked && !previous) {
-            scale.animateTo(1.4f, tween(110))
-            scale.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
+        if (liked && !previous && Motion.on) {
+            scale.animateTo(1.5f, tween(110))
+            scale.animateTo(1f, spring(dampingRatio = 0.3f, stiffness = Spring.StiffnessMedium))
         }
         previous = liked
     }
@@ -93,49 +122,90 @@ fun LikeHeart(liked: Boolean, tint: Color, modifier: Modifier = Modifier) {
     )
 }
 
-/** A short message that slides up from the bottom, for things like "Added to queue". */
-object Feedback {
-    var message by mutableStateOf<String?>(null)
-        private set
-    private var tick by mutableStateOf(0)
-    val version: Int get() = tick
+/** Play and pause icons that turn into each other. */
+@Composable
+fun PlayPauseIcon(playing: Boolean, tint: Color, size: Dp) {
+    val t by animateFloatAsState(
+        if (playing) 1f else 0f,
+        if (Motion.on) tween<Float>(280, easing = FastOutSlowInEasing) else snap<Float>(),
+        label = "playPause"
+    )
+    Box(Modifier.size(size)) {
+        Icon(
+            Icons.Filled.Pause, null, tint = tint,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = t
+                val s = 0.5f + 0.5f * t
+                scaleX = s; scaleY = s
+                rotationZ = (1f - t) * -70f
+            }
+        )
+        Icon(
+            Icons.Filled.PlayArrow, null, tint = tint,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = 1f - t
+                val s = 0.5f + 0.5f * (1f - t)
+                scaleX = s; scaleY = s
+                rotationZ = t * 70f
+            }
+        )
+    }
+}
 
-    fun show(text: String) {
-        message = text
-        tick++
+/**
+ * Feedback that happens on the song itself instead of a pop-up message: the cover pulses and a
+ * small badge (a check, a heart) pops on it for a moment.
+ */
+class Flash {
+    var icon by mutableStateOf<ImageVector?>(null)
+        private set
+    var last: ImageVector = Icons.Filled.Favorite
+        private set
+
+    fun show(icon: ImageVector) {
+        last = icon
+        this.icon = icon
     }
 
     fun clear() {
-        message = null
+        icon = null
     }
 }
 
 @Composable
-fun FeedbackHost(modifier: Modifier = Modifier) {
-    val msg = Feedback.message
-    var last by remember { mutableStateOf("") }
-    LaunchedEffect(msg) { if (msg != null) last = msg }
-    LaunchedEffect(Feedback.version) {
-        if (Feedback.message != null) {
-            delay(1800)
-            Feedback.clear()
+fun rememberFlash(): Flash = remember { Flash() }
+
+/** The grow-and-settle pulse to put on the cover while a [Flash] is showing. */
+@Composable
+fun Flash.pulse(): Float {
+    val v by animateFloatAsState(
+        if (icon != null && Motion.on) 1.07f else 1f,
+        spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium),
+        label = "pulse"
+    )
+    return v
+}
+
+/** The round badge that pops in the middle of a cover. Place inside a Box on top of the cover. */
+@Composable
+fun FlashBadge(flash: Flash, size: Dp = 46.dp) {
+    val icon = flash.icon
+    LaunchedEffect(icon) {
+        if (icon != null) {
+            delay(950)
+            flash.clear()
         }
     }
-    val shape = RoundedCornerShape(22.dp)
     AnimatedVisibility(
-        visible = msg != null,
-        modifier = modifier,
-        enter = fadeIn(tween(200)) + slideInVertically(tween(260)) { it },
-        exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 }
+        visible = icon != null,
+        enter = if (Motion.on) scaleIn(spring(0.4f, Spring.StiffnessMedium), initialScale = 0.2f) + fadeIn(tween(120)) else fadeIn(snap()),
+        exit = if (Motion.on) scaleOut(tween(220), targetScale = 1.25f) + fadeOut(tween(220)) else fadeOut(snap())
     ) {
         Box(
-            Modifier
-                .clip(shape)
-                .background(Dusk.Raised)
-                .border(1.dp, Dusk.Line, shape)
-                .padding(horizontal = 18.dp, vertical = 11.dp)
+            Modifier.size(size).clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center
         ) {
-            Text(msg ?: last, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Dusk.Text)
+            Icon(flash.last, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size * 0.55f))
         }
     }
 }

@@ -35,6 +35,9 @@ object Prefs {
         private set
     var haptics by mutableStateOf(true)
         private set
+    /** How much Hush animates: 0 = off, 1 = reduced, 2 = full. */
+    var animations by mutableStateOf(2)
+
     /** Fetch and show lyrics in the player. Off until the user turns it on. */
     var lyricsEnabled by mutableStateOf(false)
         private set
@@ -62,6 +65,12 @@ object Prefs {
         haptics = sp.getBoolean("haptics", true)
         djShape = sp.getInt("dj_shape", 2)
         lyricsEnabled = sp.getBoolean("lyrics", false)
+        animations = sp.getInt("animations", 2)
+    }
+
+    fun chooseAnimations(level: Int) {
+        animations = level
+        sp.edit().putInt("animations", level).apply()
     }
 
     fun enableLyrics(enabled: Boolean) {
