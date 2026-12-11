@@ -80,7 +80,7 @@ class HushVm(app: Application) : AndroidViewModel(app) {
     var dailyMix by mutableStateOf<List<SongEntity>>(emptyList()); private set
     var suggestedArtists by mutableStateOf<List<ArtistItem>>(emptyList()); private set
     var suggestedPlaylists by mutableStateOf<List<CollectionItem>>(emptyList()); private set
-    private var suggestJob: Job? = null
+    private var homeSuggestJob: Job? = null
     private var mixJob: Job? = null
 
     // App updates
@@ -276,13 +276,13 @@ class HushVm(app: Application) : AndroidViewModel(app) {
 
     /** Suggested artists and playlists for Home: today's saved ones if there are any, otherwise worked out now. */
     private fun loadSuggestions() {
-        suggestJob?.cancel()
+        homeSuggestJob?.cancel()
         Suggestions.cached()?.let {
             suggestedArtists = it.artists
             suggestedPlaylists = it.playlists
             return
         }
-        suggestJob = viewModelScope.launch {
+        homeSuggestJob = viewModelScope.launch {
             val fallback = shelves.firstOrNull { it.title.contains("rending", ignoreCase = true) }?.songs
                 .orEmpty().map { it.artist }.filter { it.isNotBlank() }.distinct().take(6)
             val result = runCatching { Suggestions.build(fallback) }.getOrNull() ?: return@launch
