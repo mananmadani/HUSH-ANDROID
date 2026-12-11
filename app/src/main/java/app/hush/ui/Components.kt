@@ -252,11 +252,16 @@ fun RoundIconButton(
 fun HushChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     val haptic = rememberHaptics()
+    val chipColor by androidx.compose.animation.animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else Dusk.Raised,
+        androidx.compose.animation.core.tween(220),
+        label = "chip"
+    )
     Box(
         Modifier
             .height(44.dp)
             .clip(shape)
-            .background(if (selected) MaterialTheme.colorScheme.primary else Dusk.Raised)
+            .background(chipColor)
             .then(if (selected) Modifier else Modifier.border(1.dp, Dusk.Line, shape))
             .clickable { haptic(Tap.Click); onClick() }
             .padding(horizontal = 18.dp),
@@ -354,8 +359,8 @@ fun SongList(
         header?.invoke(this)
         itemsIndexed(songs, key = { _, s -> s.url }) { index, song ->
             val actions = buildList {
-                add("Play next" to { vm.player.playNext(song) })
-                add("Add to queue" to { vm.player.addToQueue(song) })
+                add("Play next" to { vm.player.playNext(song); Feedback.show("Playing next") })
+                add("Add to queue" to { vm.player.addToQueue(song); Feedback.show("Added to queue") })
                 add("Add to playlist" to { pickFor = song })
                 if (song.artist.isNotBlank()) add("Go to artist" to { openArtist(song.artist) })
                 add("Share" to { shareSong(context, song.title, song.artist, song.url) })

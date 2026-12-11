@@ -206,11 +206,7 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                     haptic(Tap.Confirm)
                     state.asSong()?.let { vm.setLiked(it, !liked) }
                 }) {
-                    Icon(
-                        if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = if (liked) "Unlike" else "Like",
-                        tint = if (liked) accent else Dusk.Text
-                    )
+                    LikeHeart(liked, if (liked) accent else Dusk.Text)
                 }
             }
 

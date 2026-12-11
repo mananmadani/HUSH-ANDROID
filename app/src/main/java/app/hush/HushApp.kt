@@ -36,6 +36,7 @@ class HushApp : Application() {
         Stats.init(this)
         Taste.init(this)
         Affinity.init(this)
+        Suggestions.init(this)
         DjHistory.init(this)
         app.hush.lyrics.LyricsRepo.init(this)
         DjStats.init(this)

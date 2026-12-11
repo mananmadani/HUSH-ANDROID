@@ -261,6 +261,13 @@ private fun HushRoot(vm: HushVm = viewModel()) {
         }
         }
 
+        app.hush.ui.FeedbackHost(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (inPlayer) 28.dp else 168.dp)
+        )
+
         if (!inPlayer) {
             Column(
                 Modifier

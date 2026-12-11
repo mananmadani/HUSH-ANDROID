@@ -178,6 +178,23 @@ object Affinity {
             .map { it.toSong() }
     }
 
+    /** The artists you seem to like most right now, best first (names as the songs spell them). */
+    @Synchronized
+    fun topArtists(n: Int): List<String> {
+        val now = System.currentTimeMillis()
+        return songs.values
+            .filter { it.artist.isNotBlank() }
+            .groupBy { key(it.artist) }
+            .mapNotNull { (k, list) ->
+                val a = artists[k] ?: return@mapNotNull null
+                val score = decayed(a.score, a.at, now)
+                if (score >= 1.0) list.first().artist to score else null
+            }
+            .sortedByDescending { it.second }
+            .take(n)
+            .map { it.first }
+    }
+
     /** How much you like an artist: 0 or less means no signal or a dislike. */
     @Synchronized
     fun artistScore(artist: String): Double {

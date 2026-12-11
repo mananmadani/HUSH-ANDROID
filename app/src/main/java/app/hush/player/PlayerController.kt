@@ -75,7 +75,11 @@ data class SleepState(
 /** UI-side handle to the playback service. Lives as long as the app process. */
 class PlayerController(
     private val context: Context,
-    /** Called each time a new track starts, used for the on-device "Recently played" row. */
+    /**
+     * Called once a track has really been listened to (10 seconds of playing, or the whole song if it
+     * is shorter). Used for the on-device "Recently played" row and the play counts, so songs you skip
+     * past straight away are not counted.
+     */
     private val onTrackStarted: (SongEntity) -> Unit = {},
     /** Called about every 500 ms while music is playing (used for listening time). */
     private val onTick: (Long) -> Unit = {}
@@ -84,6 +88,8 @@ class PlayerController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
     private val queued = ArrayList<(MediaController) -> Unit>()
+    private var listenedMs = 0L
+    private var counted = false
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -135,7 +141,12 @@ class PlayerController(
             if (item == null) return
             _error.value = null
             learnFrom(item.mediaId, reason)
-            onTrackStarted(item.toSong())
+            // A very short song that played to its end counts even though it never reached 10 seconds.
+            if (!counted && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                _state.value.asSong()?.let { onTrackStarted(it) }
+            }
+            listenedMs = 0L
+            counted = false
 
             // "End of song" sleep timer: let the song finish, then stop before the next one.
             if (_sleep.value.endOfSong && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -167,8 +178,19 @@ class PlayerController(
                 if (controller?.isPlaying == true) {
                     refresh()
                     onTick(500)
+                    countListen()
                 }
             }
+        }
+    }
+
+    /** Adds up listening time for the current song and reports it once it reaches 10 seconds. */
+    private fun countListen() {
+        if (counted) return
+        listenedMs += 500
+        if (listenedMs >= COUNT_AFTER_MS) {
+            counted = true
+            controller?.currentMediaItem?.let { onTrackStarted(it.toSong()) }
         }
     }
 
@@ -359,6 +381,9 @@ class PlayerController(
         }
     }
 
+    /** Play just [song]; once it is playing, Hush queues songs related to it. */
+    fun playRelated(song: SongEntity) = play(listOf(song), 0)
+
     fun playNext(song: SongEntity) {
         playNextNormal(song)
     }
@@ -458,6 +483,9 @@ class PlayerController(
 
         /** A song left within this long counts as a skip. */
         const val SKIP_WITHIN_MS = 30_000L
+
+        /** A song is only counted as played after this much listening. */
+        const val COUNT_AFTER_MS = 10_000L
 
         /** Very short tracks are never counted as skips. */
         const val MIN_SONG_MS = 60_000L

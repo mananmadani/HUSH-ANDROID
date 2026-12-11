@@ -72,6 +72,9 @@ object Taste {
         song.url in blockedSongs || (song.artist.isNotBlank() && key(song.artist) in blockedArtists)
 
     @Synchronized
+    fun isArtistBlocked(name: String): Boolean = name.isNotBlank() && key(name) in blockedArtists
+
+    @Synchronized
     fun blockSong(url: String) {
         if (url.isBlank()) return
         blockedSongs.add(url)

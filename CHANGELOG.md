@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.26]
+
+### Changed
+- **Home plays songs like the one you tapped.** Tapping a song on Home or on a mood tab (Chill, Focus and so on) now plays that song and then songs related to it, instead of the rest of the row. The Daily Mix Play button, Liked songs and your playlists still play in order.
+- **Recently played ignores quick skips.** A song is added to Recently played, and counted in your stats and taste, only after you have listened for 10 seconds.
+
+### Added
+- **Three-dot menu on Home songs.** A small dot on every cover, the featured card and the top 5 rows opens Play next, Add to queue, Like, Add to playlist, Go to artist, Share and Don't play this. The mood tab list has Like and Go to artist too.
+- **Suggested artists and Suggested playlists on Home**, worked out from the artists you play most. Only artist names are sent to YouTube Music to find them. They are kept for the day.
+- **Animations.** Covers press in when tapped, Home rows fade in as they load, the filter chips change colour smoothly, the heart pops when you like a song, and short messages such as "Added to queue" slide up from the bottom.
+
 ## [1.0.25]
 
 ### Fixed
