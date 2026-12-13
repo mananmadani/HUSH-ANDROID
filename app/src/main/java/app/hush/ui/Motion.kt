@@ -6,6 +6,21 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,10 +29,12 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -53,7 +70,8 @@ object Motion {
 }
 
 /** A tap that presses the thing in, then lets it spring back. */
-fun Modifier.pressScale(onClick: () -> Unit): Modifier = composed {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.pressScale(onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -63,7 +81,7 @@ fun Modifier.pressScale(onClick: () -> Unit): Modifier = composed {
     )
     this
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .clickable(interactionSource = source, indication = null, onClick = onClick)
+        .combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick)
 }
 
 /**
@@ -207,6 +225,66 @@ fun FlashBadge(flash: Flash, size: Dp = 46.dp) {
             contentAlignment = Alignment.Center
         ) {
             Icon(flash.last, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size * 0.55f))
+        }
+    }
+}
+
+
+/** What is playing right now, so song lists can mark it with animated bars. */
+data class NowPlaying(val mediaId: String?, val playing: Boolean)
+
+val LocalNowPlaying = compositionLocalOf { NowPlaying(null, false) }
+
+/** Three little equalizer bars. They dance while music plays and rest low when it is paused. */
+@Composable
+fun NowPlayingBars(playing: Boolean, color: Color = Color.White, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "bars")
+    val a by transition.animateFloat(0.3f, 1f, infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a")
+    val b by transition.animateFloat(0.3f, 1f, infiniteRepeatable(tween(410, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b")
+    val c by transition.animateFloat(0.3f, 1f, infiniteRepeatable(tween(640, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "c")
+    val live = playing && Motion.on
+    Row(
+        modifier.height(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        listOf(a, b, c).forEach { h ->
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height((18f * (if (live) h else 0.35f)).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(color)
+            )
+        }
+    }
+}
+
+/** A soft highlight that sweeps across placeholder shapes while something loads. */
+@Composable
+fun shimmerBrush(): Brush {
+    val base = Dusk.Raised
+    val glow = androidx.compose.ui.graphics.lerp(base, Dusk.Text, 0.14f)
+    if (!Motion.on) return Brush.linearGradient(listOf(base, base))
+    val t by rememberInfiniteTransition(label = "shimmer").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "x"
+    )
+    val x = -300f + t * 1500f
+    return Brush.linearGradient(listOf(base, glow, base), start = Offset(x, 0f), end = Offset(x + 320f, 0f))
+}
+
+/** A placeholder shaped like a song row. */
+@Composable
+fun ShimmerRow() {
+    val brush = shimmerBrush()
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(brush))
+        Column(Modifier.padding(start = 14.dp)) {
+            Box(Modifier.width(170.dp).height(14.dp).clip(RoundedCornerShape(7.dp)).background(brush))
+            Box(Modifier.padding(top = 8.dp).width(110.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(brush))
         }
     }
 }

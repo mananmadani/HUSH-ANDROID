@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import app.hush.net.ArtistItem
 import app.hush.net.CollectionItem
+import app.hush.net.Block
+import app.hush.net.NetGate
 import app.hush.net.YtMusic
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -63,45 +65,63 @@ object Suggestions {
         if (::sp.isInitialized) sp.edit().clear().apply()
     }
 
+    private const val PHOTO_KEEP_MS = 7L * 24 * 60 * 60 * 1000
+
+    /** An artist's photo and name found earlier, kept for a week so repeat opens ask YouTube nothing. */
+    private fun cachedArtist(name: String): ArtistItem? {
+        if (!::sp.isInitialized) return null
+        val raw = sp.getString("a:" + name.trim().lowercase(), null) ?: return null
+        return runCatching {
+            val o = JSONObject(raw)
+            if (System.currentTimeMillis() - o.getLong("at") > PHOTO_KEEP_MS) return null
+            ArtistItem(o.getString("n"), o.optString("t").ifBlank { null }, o.optLong("s"))
+        }.getOrNull()
+    }
+
+    private fun saveArtist(query: String, a: ArtistItem) {
+        if (!::sp.isInitialized) return
+        sp.edit().putString(
+            "a:" + query.trim().lowercase(),
+            JSONObject().put("n", a.name).put("t", a.thumb ?: "").put("s", a.subscribers)
+                .put("at", System.currentTimeMillis()).toString()
+        ).apply()
+    }
+
     /**
-     * [fallbackArtists] are used when Hush has not learned your taste yet (for example the artists in
-     * your region's trending row).
+     * [fallbackArtists] are artists from the Home rows already loaded; they fill in when Hush has not
+     * learned your taste yet. Nothing here needs song-info requests: names come from your own listening,
+     * photos are saved for a week, and at most 3 playlist searches are made per day.
      */
     suspend fun build(fallbackArtists: List<String>): Result = coroutineScope {
         val known = Affinity.topArtists(8)
-        val knownKeys = known.map { it.trim().lowercase() }.toSet()
-        val seeds = (known + fallbackArtists).distinctBy { it.trim().lowercase() }
-            .filter { !Taste.isArtistBlocked(it) }
-            .take(5)
-
-        // Artists: those that show up most among songs related to what you love, new ones first.
-        val seedSongs = Affinity.topSongs(4)
-        val counts = LinkedHashMap<String, Int>()
-        val related = seedSongs.map { s -> async { runCatching { YtMusic.related(s.url) }.getOrDefault(emptyList()) } }.awaitAll()
-        related.flatten().forEach { song ->
-            val name = song.artist.trim()
-            if (name.isNotBlank() && !Taste.isArtistBlocked(name)) counts[name] = (counts[name] ?: 0) + 1
-        }
-        val newOnes = counts.entries.sortedByDescending { it.value }.map { it.key }
-            .filter { it.lowercase() !in knownKeys }
-        val names = (newOnes.take(6) + known.take(3) + fallbackArtists).distinctBy { it.trim().lowercase() }
+        val names = (known + fallbackArtists).distinctBy { it.trim().lowercase() }
             .filter { !Taste.isArtistBlocked(it) }
             .take(8)
+
+        val paused = Block.homePaused()
         val artists = names.map { name ->
             async {
-                val found = runCatching { YtMusic.searchArtists(name) }.getOrDefault(emptyList())
-                found.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: found.firstOrNull()
+                cachedArtist(name) ?: if (paused) null else {
+                    val found = runCatching { NetGate.run { YtMusic.searchArtists(name) } }.getOrDefault(emptyList())
+                    val pick = found.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: found.firstOrNull()
+                    pick?.also { saveArtist(name, it) }
+                }
             }
         }.awaitAll().filterNotNull().distinctBy { it.name.lowercase() }.filter { !Taste.isArtistBlocked(it.name) }
 
-        // Playlists: found by searching for the artists you play most.
-        val playlists = seeds.map { name ->
-            async { runCatching { YtMusic.searchCollections("$name hits", albums = false) }.getOrDefault(emptyList()).take(2) }
-        }.awaitAll().flatten().distinctBy { it.url }.take(8)
+        // Playlists: found by searching for the artists you play most (at most 3 searches a day).
+        val playlists = if (paused) emptyList() else {
+            names.take(3).map { name ->
+                async {
+                    runCatching { NetGate.run { YtMusic.searchCollections("$name hits", albums = false) } }
+                        .getOrDefault(emptyList()).take(3)
+                }
+            }.awaitAll().flatten().distinctBy { it.url }.take(8)
+        }
 
         val rnd = kotlin.random.Random(System.currentTimeMillis() / 86_400_000L)
         val result = Result(artists, playlists.shuffled(rnd))
-        if (artists.isNotEmpty() || playlists.isNotEmpty()) save(result)
+        if (!paused && (artists.isNotEmpty() || playlists.isNotEmpty())) save(result)
         result
     }
 }

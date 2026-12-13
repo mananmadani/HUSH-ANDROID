@@ -56,6 +56,8 @@ import app.hush.ui.DjQueueScreen
 import app.hush.ui.DjScreen
 import app.hush.ui.DjStatsScreen
 import app.hush.ui.Dusk
+import app.hush.ui.LocalNowPlaying
+import app.hush.ui.NowPlaying
 import app.hush.ui.LocalOpenArtist
 import app.hush.ui.LocalOpenCollection
 import app.hush.ui.FloatingNav
@@ -153,6 +155,7 @@ private fun HushRoot(vm: HushVm = viewModel()) {
             )
     ) {
         CompositionLocalProvider(
+            LocalNowPlaying provides NowPlaying(player.mediaId, player.playing),
             LocalOpenArtist provides { name: String ->
                 if (route == "player" || route == "djplayer") nav.popBackStack()
                 nav.navigate("artist/${enc(name)}")

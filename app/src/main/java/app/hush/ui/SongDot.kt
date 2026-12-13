@@ -49,12 +49,14 @@ fun SongDot(
     modifier: Modifier = Modifier,
     onCover: Boolean = true,
     circle: Dp = 26.dp,
-    flash: Flash? = null
+    flash: Flash? = null,
+    menu: androidx.compose.runtime.MutableState<Boolean>? = null
 ) {
     val context = LocalContext.current
     val openArtist = LocalOpenArtist.current
     val haptic = rememberHaptics()
-    var open by remember { mutableStateOf(false) }
+    val ownOpen = remember { mutableStateOf(false) }
+    var open by (menu ?: ownOpen)
 
     Box(
         modifier

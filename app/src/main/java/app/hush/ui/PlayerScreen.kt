@@ -123,6 +123,7 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
     val seekSource = remember { MutableInteractionSource() }
     val seeking by seekSource.collectIsDraggedAsState()
     val thumb by animateDpAsState(if (seeking) 24.dp else 14.dp, spring(0.55f, Spring.StiffnessMedium), label = "thumb")
+    val trackH by animateDpAsState(if (seeking && Motion.on) 10.dp else 4.dp, spring(0.7f, Spring.StiffnessMedium), label = "trackH")
     var picking by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
 
@@ -234,6 +235,14 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                             alpha = (e * 3f).coerceIn(0f, 1f)
                             transformOrigin = TransformOrigin(0.1f, 1.9f)
                         }
+                        .graphicsLayer {
+                            // Dragging the player down shrinks the cover toward the mini player's corner.
+                            val d = if (Motion.on) (dragY.value / 700f).coerceIn(0f, 1f) else 0f
+                            val k = 1f - 0.45f * d
+                            scaleX = k
+                            scaleY = k
+                            transformOrigin = TransformOrigin(0.1f, 1.0f)
+                        }
                         .graphicsLayer { scaleX = breathe; scaleY = breathe }
                         .shadow((4 + 28 * lift).dp, RoundedCornerShape(32.dp), clip = false),
                     transitionSpec = {
@@ -298,6 +307,19 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                         colors = SliderDefaults.colors(thumbColor = Dusk.Text)
                     )
                 },
+                track = {
+                    // The track gets thicker while you touch it.
+                    val frac = (scrub ?: fraction).coerceIn(0f, 1f)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(trackH)
+                            .clip(CircleShape)
+                            .background(Dusk.Text.copy(alpha = 0.2f))
+                    ) {
+                        Box(Modifier.fillMaxWidth(frac).height(trackH).background(Dusk.Text))
+                    }
+                },
                 colors = SliderDefaults.colors(
                     thumbColor = Dusk.Text,
                     activeTrackColor = Dusk.Text,
@@ -310,19 +332,16 @@ fun PlayerScreen(vm: HushVm, onClose: () -> Unit) {
                 Text(formatTime(state.durationMs), fontSize = 12.sp, color = Dusk.Muted)
             }
 
-            playError?.let { message ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp)
-                        .background(Dusk.Surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                        .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(message, fontSize = 13.sp, color = Dusk.Text, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.TextButton(onClick = { haptic(Tap.Tick); vm.player.retry() }) { Text("Retry") }
-                    androidx.compose.material3.TextButton(onClick = { haptic(Tap.Tick); vm.player.skipFailed() }) { Text("Skip") }
-                }
+            val notice by vm.player.notice.collectAsState()
+            notice?.let { text ->
+                Text(text, fontSize = 12.sp, color = Dusk.Muted, modifier = Modifier.padding(top = 10.dp))
+            }
+            playError?.let { failure ->
+                PlayFailureBanner(
+                    failure,
+                    onRetry = { haptic(Tap.Tick); vm.player.retry() },
+                    onSkip = { haptic(Tap.Tick); vm.player.skipFailed() }
+                )
             }
 
             Row(

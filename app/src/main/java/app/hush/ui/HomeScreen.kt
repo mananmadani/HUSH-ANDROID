@@ -94,12 +94,27 @@ fun HomeScreen(
     val likedUrls = remember(liked) { liked.map { it.url }.toSet() }
     val openArtist = LocalOpenArtist.current
     val openCollection = LocalOpenCollection.current
+    val blocked by app.hush.net.Block.active.collectAsState()
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 190.dp)) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 190.dp)) {
         item {
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        // The big title shrinks and fades as the page scrolls up.
+                        if (Motion.on) {
+                            val shrink = if (listState.firstVisibleItemIndex == 0) {
+                                (listState.firstVisibleItemScrollOffset / 260f).coerceIn(0f, 1f)
+                            } else 1f
+                            val k = 1f - 0.14f * shrink
+                            scaleX = k
+                            scaleY = k
+                            alpha = 1f - 0.85f * shrink
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                        }
+                    }
                     .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -112,7 +127,7 @@ fun HomeScreen(
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Box(Modifier.width(12.dp))
                 }
-                RoundIconButton(Icons.Filled.Refresh, "Refresh", vm::loadHome)
+                RoundIconButton(Icons.Filled.Refresh, "Refresh") { vm.loadHome(true) }
                 Box(Modifier.width(8.dp))
                 RoundIconButton(Icons.Filled.Settings, "Settings", onSettings)
             }
@@ -127,6 +142,8 @@ fun HomeScreen(
                 )
             }
         }
+
+        if (blocked) item { BlockBanner() }
 
         item {
             LazyRow(
@@ -145,12 +162,13 @@ fun HomeScreen(
             item { SectionTitle("${mood.name} mix", Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp)) }
             if (vm.moodLoading) {
                 item {
-                    Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                        LoadingSpinner()
+                    Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
+                        LoadingSpinner(rows = 4)
                     }
                 }
             } else {
                 itemsIndexed(vm.moodSongs, key = { _, s -> s.url }) { i, song ->
+                  Appear(delayMs = minOf(i, 8) * 45, slide = 14.dp) {
                     SongRow(
                         song,
                         onClick = { vm.player.playRelated(song) },
@@ -166,18 +184,19 @@ fun HomeScreen(
                         },
                         onAddToPlaylist = { pickFor = song }
                     )
+                  }
                 }
             }
         } else if (nothing && vm.homeLoading) {
             item {
                 Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
-                    LoadingSpinner()
+                    LoadingSpinner(rows = 4)
                 }
             }
         } else if (nothing && vm.homeError != null) {
             item {
                 Box(Modifier.fillMaxWidth().height(360.dp)) {
-                    CenterMessage(vm.homeError ?: "") { Button(onClick = vm::loadHome) { Text("Retry") } }
+                    CenterMessage(vm.homeError ?: "") { Button(onClick = { vm.loadHome(true) }) { Text("Retry") } }
                 }
             }
         } else {
@@ -242,82 +261,26 @@ fun HomeScreen(
             if (recent.isNotEmpty()) {
                 item { ShelfRow("Recently played", recent, vm, likedUrls) { pickFor = it } }
             }
-            if (vm.suggestedArtists.isNotEmpty()) {
-                item {
-                    Appear(80) {
-                        Column {
-                            SectionTitle("Suggested artists", Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp))
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                items(vm.suggestedArtists.size) { i ->
-                                    val a = vm.suggestedArtists[i]
-                                    Column(
-                                        Modifier.width(88.dp).pressScale { haptic(Tap.Tick); openArtist(a.name) },
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Art(a.thumb, 88.dp, radius = 44.dp, seed = a.name)
-                                        Text(
-                                            a.name,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(top = 8.dp)
-                                        )
-                                        Text("Artist", fontSize = 11.sp, color = Dusk.Muted)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (vm.suggestedPlaylists.isNotEmpty()) {
-                item {
-                    Appear(120) {
-                        Column {
-                            SectionTitle("Suggested playlists", Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp))
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                items(vm.suggestedPlaylists.size) { i ->
-                                    val c = vm.suggestedPlaylists[i]
-                                    Column(Modifier.width(140.dp).pressScale { haptic(Tap.Tick); openCollection(c) }) {
-                                        Art(c.thumb, 140.dp, radius = 22.dp, seed = c.title)
-                                        Text(
-                                            c.title,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(top = 8.dp)
-                                        )
-                                        Text(
-                                            c.subtitle.ifBlank { "Playlist" },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            fontSize = 12.sp,
-                                            color = Dusk.Muted
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             if (trending != null) {
                 item { SectionTitle(trending.title, Modifier.padding(start = 20.dp, top = 24.dp, bottom = 6.dp)) }
                 itemsIndexed(trending.songs.take(5), key = { _, s -> "rank" + s.url }) { i, song ->
                     RankedRow(i + 1, song, vm, song.url in likedUrls, { pickFor = it }) { vm.player.playRelated(song) }
                 }
             }
-            others.forEach { shelf ->
-                item { ShelfRow(shelf.title, shelf.songs, vm, likedUrls) { pickFor = it } }
+            // These rows trade places each time Home refreshes. The two suggestion rows never take the first two spots.
+            val rows = buildList {
+                others.forEach { add(HomeRow("shelf:" + it.title, false, it)) }
+                if (vm.suggestedArtists.isNotEmpty()) add(HomeRow("suggested-artists", true, null))
+                if (vm.suggestedPlaylists.isNotEmpty()) add(HomeRow("suggested-playlists", true, null))
+            }
+            orderRows(rows, vm.homeSeed).forEach { row ->
+                item(key = "row:" + row.key) {
+                    when {
+                        row.shelf != null -> ShelfRow(row.shelf.title, row.shelf.songs, vm, likedUrls) { pickFor = it }
+                        row.key == "suggested-artists" -> SuggestedArtistsRow(vm, haptic, openArtist)
+                        else -> SuggestedPlaylistsRow(vm, haptic, openCollection)
+                    }
+                }
             }
         }
         // The spinner already carries the credit line, so the footer is only for loaded pages.
@@ -355,7 +318,7 @@ private fun HeroCard(song: SongEntity, vm: HushVm, liked: Boolean, onPick: (Song
             .fillMaxWidth()
             .height(210.dp)
             .clip(RoundedCornerShape(28.dp))
-            .pressScale(onPlay)
+            .pressScale(onClick = onPlay)
     ) {
         Art(song.thumb, Dp.Unspecified, Modifier.fillMaxSize(), radius = 0.dp, seed = song.title)
         Box(
@@ -443,18 +406,27 @@ private fun ShelfRow(title: String, songs: List<SongEntity>, vm: HushVm, likedUr
             Appear(delayMs = minOf(i, 6) * 70, slide = 30.dp, scaleFrom = 0.86f) {
                 val flash = rememberFlash()
                 val pulse = flash.pulse()
+                val haptic = rememberHaptics()
+                // Press and hold a cover: it lifts and the same menu as the dot opens.
+                val menuOpen = remember { mutableStateOf(false) }
+                val lift by androidx.compose.animation.core.animateFloatAsState(
+                    if (menuOpen.value && Motion.on) 1.06f else 1f,
+                    androidx.compose.animation.core.spring(0.5f, androidx.compose.animation.core.Spring.StiffnessMedium),
+                    label = "lift"
+                )
                 Column(
                     Modifier
                         .width(148.dp)
-                        .pressScale { vm.player.playRelated(song) }
+                        .pressScale(onLongClick = { haptic(Tap.Heavy); menuOpen.value = true }) { vm.player.playRelated(song) }
                 ) {
-                    Box(Modifier.graphicsLayer { scaleX = pulse; scaleY = pulse }) {
+                    Box(Modifier.graphicsLayer { scaleX = pulse * lift; scaleY = pulse * lift }) {
                         Art(song.thumb, 148.dp, radius = 20.dp, seed = song.title)
                         Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { FlashBadge(flash) }
                         SongDot(
                             song, vm, song.url in likedUrls, onPick,
                             Modifier.align(Alignment.BottomEnd).padding(2.dp),
-                            flash = flash
+                            flash = flash,
+                            menu = menuOpen
                         )
                     }
                     Text(
@@ -525,5 +497,82 @@ private fun UpdateBanner(tag: String, onDownload: () -> Unit, onDismiss: () -> U
         }
         TextButton(onClick = onDownload) { Text("Download") }
         TextButton(onClick = onDismiss) { Text("Later", color = Dusk.Muted) }
+    }
+}
+
+private class HomeRow(val key: String, val isSuggestion: Boolean, val shelf: app.hush.Shelf?)
+
+/** Shuffles the movable rows with [seed]; the first two spots always go to ordinary shelves. */
+private fun orderRows(rows: List<HomeRow>, seed: Long): List<HomeRow> {
+    val sorted = rows.sortedBy { kotlin.random.Random(seed xor it.key.hashCode().toLong()).nextLong() }
+    val firstTwo = sorted.filter { !it.isSuggestion }.take(2)
+    return firstTwo + sorted.filter { it !in firstTwo }
+}
+
+@Composable
+private fun SuggestedArtistsRow(vm: HushVm, haptic: (Tap) -> Unit, openArtist: (String) -> Unit) {
+    Appear(80) {
+        Column {
+            SectionTitle("Suggested artists", Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(vm.suggestedArtists.size) { i ->
+                    val a = vm.suggestedArtists[i]
+                    Column(
+                        Modifier.width(88.dp).pressScale { haptic(Tap.Tick); openArtist(a.name) },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Art(a.thumb, 88.dp, radius = 44.dp, seed = a.name)
+                        Text(
+                            a.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                        Text("Artist", fontSize = 11.sp, color = Dusk.Muted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestedPlaylistsRow(vm: HushVm, haptic: (Tap) -> Unit, openCollection: (app.hush.net.CollectionItem) -> Unit) {
+    Appear(120) {
+        Column {
+            SectionTitle("Suggested playlists", Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(vm.suggestedPlaylists.size) { i ->
+                    val c = vm.suggestedPlaylists[i]
+                    Column(Modifier.width(140.dp).pressScale { haptic(Tap.Tick); openCollection(c) }) {
+                        Art(c.thumb, 140.dp, radius = 22.dp, seed = c.title)
+                        Text(
+                            c.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                        Text(
+                            c.subtitle.ifBlank { "Playlist" },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp,
+                            color = Dusk.Muted
+                        )
+                    }
+                }
+            }
+        }
     }
 }

@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.29]
+
+### Added
+- **Clear reasons when a song will not play.** If YouTube is blocking the connection, Hush says so, with a **How to fix** button listing the steps (switch Wi-Fi and mobile data, airplane mode, wait, restart the router). Songs that were removed or are restricted are skipped with a short note, a rejected stream link is quietly retried once with a fresh one, and other problems offer **Copy details**.
+- While blocked, Hush tests the connection gently every 5 minutes and clears the warning when it works again. Home shows a small notice too.
+- **More animation:** lyrics lines further from the current one are softly blurred (Android 12 and newer), the bottom bar pill grows into the chosen tab and its icon bounces, loading screens show shimmering placeholder rows (credit line kept), animated equalizer bars mark the song that is playing in lists and the queue, song lists and mood tabs arrive one row after another, queue and list rows slide when one is removed, press and hold a Home cover to lift it and open its menu, the Home title shrinks as you scroll, the cover shrinks toward the mini player as you drag the player down, and the seek track gets thicker while you touch it.
+
+### Changed
+- **Far fewer requests to YouTube.** Home rows that need YouTube are saved on the phone for 6 hours, requests go out at most 3 at a time, "Made for you" uses 3 starting songs (was 5), "Because you liked" uses 1 (was 2), suggested artists no longer use song-info lookups, artist photos are kept for a week and playlist searches are limited to 3 a day. After a block, Home stops background requests for 15 minutes. The Refresh button asks YouTube again, but only once every 30 seconds.
+- **Suggested artists and playlists** now sit lower and move around with the other rows each time Home refreshes. They never take the first two spots. Your playlists, Recently played and the Top 5 stay at the top.
+
 ## [1.0.28]
 
 ### Changed

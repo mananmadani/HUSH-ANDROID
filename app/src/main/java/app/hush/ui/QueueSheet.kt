@@ -1,6 +1,10 @@
 package app.hush.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +42,7 @@ import app.hush.HushVm
 import app.hush.player.QueueSource
 
 /** "Up next" list plus the sleep timer, in one bottom sheet. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun QueueSheet(vm: HushVm, onDismiss: () -> Unit) {
     val queue by vm.player.queue.collectAsState()
@@ -80,18 +84,36 @@ fun QueueSheet(vm: HushVm, onDismiss: () -> Unit) {
                 TextButton(onClick = vm.player::clearUpcoming) { Text("Clear upcoming") }
             }
 
+            // Keys that stay with a song (not its position), so rows slide to their new place when one is removed.
+            val keys = remember(queue) {
+                val seen = HashMap<String, Int>()
+                queue.map { q ->
+                    val n = seen[q.mediaId] ?: 0
+                    seen[q.mediaId] = n + 1
+                    "${q.mediaId}#$n"
+                }
+            }
             LazyColumn(Modifier.heightIn(max = 360.dp), state = listState) {
-                itemsIndexed(queue, key = { _, q -> "${q.index}-${q.mediaId}" }) { _, item ->
+                itemsIndexed(queue, key = { i, _ -> keys.getOrElse(i) { "q$i" } }) { _, item ->
                     val current = item.index == state.index
                     Row(
                         Modifier
+                            .animateItemPlacement()
                             .fillMaxWidth()
                             .background(if (current) accent.copy(alpha = 0.14f) else Color.Transparent)
                             .clickable { vm.player.jumpTo(item.index) }
                             .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Art(item.art, 46.dp, radius = 12.dp, seed = item.title)
+                        Box(contentAlignment = Alignment.Center) {
+                            Art(item.art, 46.dp, radius = 12.dp, seed = item.title)
+                            if (current) {
+                                Box(
+                                    Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.45f)),
+                                    contentAlignment = Alignment.Center
+                                ) { NowPlayingBars(state.playing) }
+                            }
+                        }
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                             Text(
                                 item.title,

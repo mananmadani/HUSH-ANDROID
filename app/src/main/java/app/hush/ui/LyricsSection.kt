@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -162,6 +163,11 @@ private fun LyricsList(
                 val active = !lyrics.synced || i == now
                 val t by animateFloatAsState(if (active) 1f else 0f, tween(350), label = "line")
                 val dim = if (i < now) 0.22f else 0.45f
+                // Lines further from the current one are softly blurred (Android 12 and newer, full animations only).
+                val blurTarget = if (lyrics.synced && now >= 0 && Motion.full && android.os.Build.VERSION.SDK_INT >= 31) {
+                    (minOf(kotlin.math.abs(i - now), 3) * 1.6f).dp
+                } else 0.dp
+                val blurDp by androidx.compose.animation.core.animateDpAsState(blurTarget, tween(350), label = "lineBlur")
                 Text(
                     line.text.ifBlank { " " },
                     fontSize = fontSp.sp,
@@ -177,6 +183,7 @@ private fun LyricsList(
                             alpha = lerp(dim, 1f, t)
                             transformOrigin = TransformOrigin(0f, 0.5f)
                         }
+                        .then(if (blurDp > 0.1.dp) Modifier.blur(blurDp) else Modifier)
                         .clickable(enabled = lyrics.synced && line.timeMs >= 0) { onSeek(line.timeMs) }
                         .padding(vertical = (fontSp * 0.3f).dp)
                 )

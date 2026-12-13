@@ -10,6 +10,10 @@ import androidx.lifecycle.viewModelScope
 import app.hush.data.SongEntity
 import app.hush.net.ArtistItem
 import app.hush.net.CollectionItem
+import app.hush.net.Block
+import app.hush.net.Failures
+import app.hush.net.HomeCache
+import app.hush.net.NetGate
 import app.hush.net.Spotify
 import app.hush.net.Updater
 import app.hush.net.YtMusic
@@ -39,7 +43,7 @@ enum class SearchKind(val label: String) {
 data class Shelf(val title: String, val songs: List<SongEntity>)
 
 /** One Home row and how to fetch it. */
-private class ShelfSource(val title: String, val load: suspend () -> List<SongEntity>)
+private class ShelfSource(val title: String, val online: Boolean = false, val load: suspend () -> List<SongEntity>)
 
 class HushVm(app: Application) : AndroidViewModel(app) {
 
@@ -190,7 +194,23 @@ class HushVm(app: Application) : AndroidViewModel(app) {
      * Builds Home: up to two "Because you liked ..." rows from your liked songs (on-device),
      * then rows for your region. Rows appear as soon as each one arrives.
      */
-    fun loadHome() {
+    /** Changes on every Home load, so the order of the movable rows is reshuffled but stays put while you scroll. */
+    var homeSeed by mutableStateOf(System.nanoTime()); private set
+    private var lastForced = 0L
+
+    /**
+     * [force] is the Refresh button: it throws away the saved rows and asks YouTube again. It is held
+     * back if it was used less than 30 seconds ago, so tapping it repeatedly cannot flood YouTube.
+     */
+    fun loadHome(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        val fresh = force && now - lastForced > 30_000L
+        if (fresh) {
+            lastForced = now
+            HomeCache.clear()
+            Block.clear()
+        }
+        homeSeed = System.nanoTime()
         homeJob?.cancel()
         homeJob = viewModelScope.launch {
             homeLoading = true
@@ -201,7 +221,11 @@ class HushVm(app: Application) : AndroidViewModel(app) {
 
             val likedSongs = runCatching { repo.liked().first() }.getOrDefault(emptyList())
             val likedUrls = likedSongs.map { it.url }.toSet()
-            val picks = Taste.filterBlocked(likedSongs).filter { !Taste.isSkippedOften(it.artist) }.shuffled().take(2)
+            // One pick, chosen the same way all through a 6 hour window so the saved row can be reused.
+            val picks = Taste.filterBlocked(likedSongs).filter { !Taste.isSkippedOften(it.artist) }
+                .sortedBy { it.url }
+                .shuffled(kotlin.random.Random(if (fresh) now else HomeCache.windowSeed()))
+                .take(1)
             val recentSongs = runCatching { repo.recent().first() }.getOrDefault(emptyList())
             buildDailyMix(likedSongs, recentSongs)
 
@@ -214,11 +238,11 @@ class HushVm(app: Application) : AndroidViewModel(app) {
             val sources = buildList {
                 if (topSongs.size >= 3) {
                     add(
-                        ShelfSource("Made for you") {
-                            val seeds = topSongs.take(5)
+                        ShelfSource("Made for you", online = true) {
+                            val seeds = topSongs.take(3)
                             val lists = coroutineScope {
                                 seeds.map { seed ->
-                                    async { runCatching { YtMusic.related(seed.url) }.getOrDefault(emptyList()) }
+                                    async { runCatching { NetGate.run { YtMusic.related(seed.url) } }.getOrDefault(emptyList()) }
                                 }.awaitAll()
                             }
                             // Songs by artists you listen to most come first.
@@ -238,15 +262,15 @@ class HushVm(app: Application) : AndroidViewModel(app) {
                 }
                 picks.forEach { song ->
                     add(
-                        ShelfSource("Because you liked ${song.title}") {
-                            Taste.filterSuggestions(YtMusic.related(song.url)).filter { it.url !in likedUrls }
+                        ShelfSource("Because you liked ${song.title}", online = true) {
+                            Taste.filterSuggestions(NetGate.run { YtMusic.related(song.url) }).filter { it.url !in likedUrls }
                         }
                     )
                 }
                 Shelves.forRegion(Region.countryCode, Region.countryName).forEach { spec ->
                     val trendingRow = spec.title.startsWith("Trending")
-                    add(ShelfSource(spec.title) {
-                        val found = Taste.filterBlocked(YtMusic.search(Variety.query(spec.query)))
+                    add(ShelfSource(spec.title, online = true) {
+                        val found = Taste.filterBlocked(NetGate.run { YtMusic.search(Variety.query(spec.query)) })
                         if (trendingRow) found else found.shuffled()
                     })
                 }
@@ -256,7 +280,7 @@ class HushVm(app: Application) : AndroidViewModel(app) {
             coroutineScope {
                 sources.forEachIndexed { index, source ->
                     launch {
-                        val songs = runCatching { source.load() }.getOrDefault(emptyList())
+                        val songs = loadShelf(source)
                         ensureActive() // a newer refresh may have replaced this one
                         if (songs.isNotEmpty()) {
                             slots[index] = Shelf(source.title, songs)
@@ -269,8 +293,29 @@ class HushVm(app: Application) : AndroidViewModel(app) {
             homeLoading = false
             loadSuggestions()
             if (shelves.isEmpty()) {
-                homeError = "Couldn't load music. Check your connection and try again."
+                homeError = if (Block.homePaused()) {
+                    "YouTube is temporarily blocking this connection. Wait a little, switch between Wi-Fi and mobile data, then try again."
+                } else {
+                    "Couldn't load music. Check your connection and try again."
+                }
             }
+        }
+    }
+
+    /** Rows built on the phone are free. The ones that need YouTube are saved for 6 hours, and not asked for while blocked. */
+    private suspend fun loadShelf(source: ShelfSource): List<SongEntity> {
+        if (!source.online) return runCatching { source.load() }.getOrDefault(emptyList())
+        HomeCache.get(source.title)?.let { return it }
+        if (Block.homePaused()) return HomeCache.get(source.title, allowStale = true).orEmpty()
+        return try {
+            val songs = source.load()
+            HomeCache.put(source.title, songs)
+            songs
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (Failures.isBlock(e)) Block.flag()
+            HomeCache.get(source.title, allowStale = true).orEmpty()
         }
     }
 
@@ -283,8 +328,9 @@ class HushVm(app: Application) : AndroidViewModel(app) {
             return
         }
         homeSuggestJob = viewModelScope.launch {
-            val fallback = shelves.firstOrNull { it.title.contains("rending", ignoreCase = true) }?.songs
-                .orEmpty().map { it.artist }.filter { it.isNotBlank() }.distinct().take(6)
+            // Artists seen in the rows already on screen, most common first. No extra requests needed.
+            val fallback = shelves.flatMap { it.songs }.map { it.artist.trim() }.filter { it.isNotBlank() }
+                .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(12)
             val result = runCatching { Suggestions.build(fallback) }.getOrNull() ?: return@launch
             ensureActive()
             suggestedArtists = result.artists

@@ -129,6 +129,7 @@ fun SettingsScreen(vm: HushVm, onBack: () -> Unit) {
                 Taste.resetLearning()
                 Affinity.reset()
                 app.hush.Suggestions.clear()
+                app.hush.net.HomeCache.clear()
                 Toast.makeText(context, "Learned taste cleared", Toast.LENGTH_SHORT).show()
             }
         }

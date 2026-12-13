@@ -125,13 +125,18 @@ object YtMusic {
         val info = try {
             StreamInfo.getInfo(yt, watchUrl)
         } catch (e: Exception) {
-            throw IOException("Could not load stream: ${e.message}", e)
+            throw IOException("Could not load stream [${e.javaClass.simpleName}]: ${e.message}", e)
         }
         val best = pickAudio(info.audioStreams)
             ?: throw IOException("No audio stream available")
         val link = best.content
         cache[watchUrl] = Cached(link, now + TTL_MS)
         return link
+    }
+
+    /** Forget saved stream links, so the next play asks for a fresh one (used after a rejected link). */
+    fun forgetStreams() {
+        cache.clear()
     }
 
     /** Prefer AAC/M4A (widest device support), highest bitrate; fall back to anything. */

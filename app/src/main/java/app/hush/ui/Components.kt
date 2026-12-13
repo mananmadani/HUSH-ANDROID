@@ -1,6 +1,18 @@
 package app.hush.ui
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -287,14 +299,24 @@ fun SongRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val haptic = rememberHaptics()
+    val nowPlaying = LocalNowPlaying.current
+    val isCurrent = nowPlaying.mediaId == song.url
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { haptic(Tap.Tick); onClick() }
+            .pressScale { haptic(Tap.Tick); onClick() }
             .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Art(song.thumb, 52.dp, radius = 14.dp, seed = song.title)
+        Box(contentAlignment = Alignment.Center) {
+            Art(song.thumb, 52.dp, radius = 14.dp, seed = song.title)
+            if (isCurrent) {
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) { NowPlayingBars(nowPlaying.playing) }
+            }
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -340,6 +362,7 @@ fun SongRow(
  * A scrollable song list with the standard Hush actions (play next, add to queue,
  * add to playlist, share) plus an optional extra action such as "Remove".
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongList(
     songs: List<SongEntity>,
@@ -368,12 +391,16 @@ fun SongList(
                 if (song.artist.isNotBlank()) add("Don't play this artist" to { hideArtist(context, song.artist) })
                 extraAction?.let { (label, run) -> add(label to { run(song) }) }
             }
-            SongRow(
-                song,
-                onClick = { if (playOnlyTapped) vm.player.play(listOf(song), 0) else vm.player.play(songs, index) },
-                actions = actions,
-                onAddToPlaylist = { pickFor = song }
-            )
+            Box(Modifier.animateItemPlacement()) {
+                Appear(delayMs = minOf(index, 8) * 45, slide = 14.dp) {
+                    SongRow(
+                        song,
+                        onClick = { if (playOnlyTapped) vm.player.play(listOf(song), 0) else vm.player.play(songs, index) },
+                        actions = actions,
+                        onAddToPlaylist = { pickFor = song }
+                    )
+                }
+            }
         }
     }
 
@@ -587,40 +614,70 @@ fun FloatingNav(current: String?, onSelect: (String) -> Unit, modifier: Modifier
         verticalAlignment = Alignment.CenterVertically
     ) {
         NAV_ITEMS.forEach { item ->
-            if (item.route == current) {
-                Row(
-                    Modifier
-                        .height(48.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                        .clickable(onClickLabel = item.label) { pick(item.route) }
-                        .padding(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(item.icon, contentDescription = null, tint = Dusk.OnAccent, modifier = Modifier.size(22.dp))
-                    Text(item.label, color = Dusk.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(onClickLabel = item.label) { pick(item.route) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(item.icon, contentDescription = item.label, tint = Dusk.Muted, modifier = Modifier.size(22.dp))
-                }
-            }
+            NavButton(item, item.route == current, accent) { pick(item.route) }
+        }
+    }
+}
+
+/** One tab of the floating bar: the chosen tab grows into a pill and its icon bounces. */
+@Composable
+private fun NavButton(item: NavItem, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    val ms = if (Motion.on) 280 else 0
+    val bg by animateColorAsState(if (selected) accent else Color.Transparent, tween(ms), label = "navBg")
+    val tint by animateColorAsState(if (selected) Dusk.OnAccent else Dusk.Muted, tween(ms), label = "navTint")
+    val bounce = remember { Animatable(1f) }
+    LaunchedEffect(selected) {
+        if (selected && Motion.on) {
+            bounce.snapTo(0.65f)
+            bounce.animateTo(1f, spring(0.35f, Spring.StiffnessMedium))
+        }
+    }
+    Row(
+        Modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClickLabel = item.label, onClick = onClick)
+            .animateContentSize(
+                if (Motion.full) spring<androidx.compose.ui.unit.IntSize>(0.8f, Spring.StiffnessMediumLow) else tween<androidx.compose.ui.unit.IntSize>(ms)
+            )
+            .padding(horizontal = if (selected) 18.dp else 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            item.icon,
+            contentDescription = if (selected) null else item.label,
+            tint = tint,
+            modifier = Modifier
+                .size(22.dp)
+                .graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }
+        )
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn(tween(ms)),
+            exit = fadeOut(tween(ms / 2))
+        ) {
+            Text(
+                item.label,
+                color = Dusk.OnAccent,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp)
+            )
         }
     }
 }
 
 /** The spinner shown on every loading screen, with the credit line underneath. */
 @Composable
-fun LoadingSpinner(modifier: Modifier = Modifier) {
+fun LoadingSpinner(modifier: Modifier = Modifier, rows: Int = 0) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        CircularProgressIndicator()
+        if (rows > 0 && Motion.on) {
+            repeat(rows) { ShimmerRow() }
+        } else {
+            CircularProgressIndicator()
+        }
         Text(
             "Developed by Manan Madani",
             fontSize = 12.sp,

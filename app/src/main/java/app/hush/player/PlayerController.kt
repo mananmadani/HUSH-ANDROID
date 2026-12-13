@@ -14,6 +14,10 @@ import androidx.media3.session.SessionToken
 import app.hush.data.SongEntity
 import app.hush.Affinity
 import app.hush.Taste
+import app.hush.net.FailKind
+import app.hush.net.Failures
+import app.hush.net.PlayFailure
+import app.hush.net.Block
 import app.hush.net.YtMusic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PlayerState(
     val mediaId: String? = null,
@@ -98,8 +103,47 @@ class PlayerController(
     val queue: StateFlow<List<QueueItem>> = _queue.asStateFlow()
 
     /** A short, plain message when the current song could not be played, otherwise null. */
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
+    private val _error = MutableStateFlow<PlayFailure?>(null)
+    val error: StateFlow<PlayFailure?> = _error.asStateFlow()
+
+    /** A short note that clears itself, e.g. when a song that can't be played was skipped. */
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    private var staleRetriedFor: String? = null
+    private var autoSkips = 0
+    private var probeJob: Job? = null
+
+    private fun showNotice(text: String) {
+        _notice.value = text
+        scope.launch {
+            delay(4000)
+            if (_notice.value == text) _notice.value = null
+        }
+    }
+
+    /** While YouTube blocks this connection, test it gently every 5 minutes and lift the warning when it works again. */
+    private fun startProbe(url: String?) {
+        if (url == null || probeJob?.isActive == true) return
+        probeJob = scope.launch {
+            while (Block.active.value) {
+                delay(5L * 60 * 1000)
+                if (!Block.active.value) break
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        YtMusic.forgetStreams()
+                        YtMusic.resolveStream(url)
+                    }.isSuccess
+                }
+                if (ok) {
+                    Block.clear()
+                    if (_error.value?.kind == FailKind.BLOCKED) _error.value = null
+                } else {
+                    Block.flag()
+                }
+            }
+        }
+    }
 
     private val _sleep = MutableStateFlow(SleepState())
     val sleep: StateFlow<SleepState> = _sleep.asStateFlow()
@@ -110,12 +154,29 @@ class PlayerController(
 
     private val listener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
-            _error.value = when (error.errorCode) {
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                    "No internet connection. Check it and try again."
-                else -> "Couldn't load this song. It may be unavailable right now."
+            val failure = Failures.classify(error)
+            val id = controller?.currentMediaItem?.mediaId
+            when (failure.kind) {
+                FailKind.STALE_LINK -> if (id != null && id != staleRetriedFor) {
+                    // The saved stream link was rejected. Quietly get a fresh one, once per song.
+                    staleRetriedFor = id
+                    YtMusic.forgetStreams()
+                    controller?.let { it.prepare(); it.play() }
+                    return
+                }
+                FailKind.BLOCKED -> {
+                    Block.flag()
+                    startProbe(id)
+                }
+                FailKind.UNAVAILABLE -> if (autoSkips < 3 && controller?.hasNextMediaItem() == true) {
+                    autoSkips++
+                    skipFailed()
+                    showNotice("Skipped a song that isn't available.")
+                    return
+                }
+                else -> {}
             }
+            _error.value = failure
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -125,6 +186,11 @@ class PlayerController(
         override fun onEvents(player: Player, events: Player.Events) {
             if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) {
                 _error.value = null
+            }
+            if (player.playbackState == Player.STATE_READY) {
+                autoSkips = 0
+                staleRetriedFor = null
+                if (Block.active.value) Block.clear()
             }
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) refreshQueue()
             if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) &&
