@@ -127,7 +127,7 @@ fun HomeScreen(
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Box(Modifier.width(12.dp))
                 }
-                RoundIconButton(Icons.Filled.Refresh, "Refresh") { vm.loadHome(true) }
+                RoundIconButton(Icons.Filled.Refresh, "Refresh", onClick = { vm.loadHome(true) })
                 Box(Modifier.width(8.dp))
                 RoundIconButton(Icons.Filled.Settings, "Settings", onSettings)
             }
