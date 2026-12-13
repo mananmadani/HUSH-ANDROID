@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.30]
+
+### Fixed
+- **Hush crashed when it was opened after updating to 1.0.29.** Home started loading before one of its settings had been set up. It is now set up first. Everything in 1.0.29 is included.
+
 ## [1.0.29]
 
 ### Added

@@ -105,6 +105,11 @@ class HushVm(app: Application) : AndroidViewModel(app) {
     var recentSearches by mutableStateOf(Prefs.loadRecentSearches()); private set
     private var suggestJob: Job? = null
 
+    // These must be declared before init: init calls loadHome(), which uses them.
+    /** Changes on every Home load, so the order of the movable rows is reshuffled but stays put while you scroll. */
+    var homeSeed by mutableStateOf(System.nanoTime()); private set
+    private var lastForced = 0L
+
     init {
         loadHome()
         if (Prefs.autoUpdate && System.currentTimeMillis() - Prefs.lastCheckAt() > 30L * 60 * 1000) {
@@ -194,10 +199,6 @@ class HushVm(app: Application) : AndroidViewModel(app) {
      * Builds Home: up to two "Because you liked ..." rows from your liked songs (on-device),
      * then rows for your region. Rows appear as soon as each one arrives.
      */
-    /** Changes on every Home load, so the order of the movable rows is reshuffled but stays put while you scroll. */
-    var homeSeed by mutableStateOf(System.nanoTime()); private set
-    private var lastForced = 0L
-
     /**
      * [force] is the Refresh button: it throws away the saved rows and asks YouTube again. It is held
      * back if it was used less than 30 seconds ago, so tapping it repeatedly cannot flood YouTube.
